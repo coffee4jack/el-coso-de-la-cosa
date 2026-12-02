@@ -1,0 +1,44 @@
+name: delivra-backoffice
+
+# Uso rápido (ver docs/DOCKER.md):
+#   docker compose up --build -d                 → producción local en http://localhost:8080
+#   docker compose --profile dev up --build      → desarrollo con recarga en http://localhost:5173
+#   docker compose --profile qa run --rm qa      → control de calidad completo (informe en ./qa-report)
+
+services:
+  app:
+    build: { context: ., target: prod }
+    image: delivra-backoffice:latest
+    container_name: delivra-backoffice
+    ports: ["${APP_PORT:-8080}:8080"]
+    environment:
+      IMAGE_PROVIDER: ${IMAGE_PROVIDER:-local}
+      UNSPLASH_ACCESS_KEY: ${UNSPLASH_ACCESS_KEY:-}
+      PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  dev:
+    profiles: [dev]
+    build: { context: ., target: dev }
+    container_name: delivra-backoffice-dev
+    ports: ["5173:5173"]
+    environment:
+      IMAGE_PROVIDER: ${IMAGE_PROVIDER:-local}
+      UNSPLASH_ACCESS_KEY: ${UNSPLASH_ACCESS_KEY:-}
+      PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+    volumes:
+      - ./src:/app/src
+      - ./public:/app/public
+      - ./index.html:/app/index.html
+      - ./tailwind.config.js:/app/tailwind.config.js
+      - ./vite.config.js:/app/vite.config.js
+
+  qa:
+    profiles: [qa]
+    build: { context: ., target: qa }
+    container_name: delivra-backoffice-qa
+    environment: { CI: "true" }
+    volumes:
+      - ./qa-report:/app/qa-report

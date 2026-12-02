@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-canvas font-sans text-ink antialiased; }
+  button { @apply cursor-pointer; }
+  input, textarea, select { @apply outline-none; font: inherit; }
+  h3 { @apply text-[15px] font-bold; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #D5D9DE; border-radius: 8px; }
+}
+
+/* Piezas repetidas del sistema visual (equivalentes a .panel, .pill, .dbtn… del prototipo). */
+@layer components {
+  .panel { @apply rounded-card bg-white shadow-panel; }
+  .small { @apply text-[12.5px] text-text2; }
+  .lbl { @apply text-xs font-bold uppercase tracking-[.07em] text-text2; }
+  .mono { font-variant-numeric: tabular-nums; }
+  .row { @apply flex items-center gap-3; }
+  .between { @apply flex items-center justify-between gap-2.5; }
+  .kico { @apply grid h-[30px] w-[30px] flex-none place-items-center rounded-[9px] bg-accent-sub text-base text-accent-text; }
+  .down { @apply text-danger; }
+  .legend { @apply flex gap-3.5 text-xs text-text2; }
+  .legend i { @apply mr-[5px] inline-block h-[9px] w-[9px] rounded-[3px] align-middle; }
+  .divider { @apply my-3 h-px bg-line; }
+}

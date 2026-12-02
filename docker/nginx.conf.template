@@ -1,0 +1,96 @@
+# Plantilla: el entrypoint de la imagen sustituye ${IMAGE_PROVIDER}, ${UNSPLASH_ACCESS_KEY} y ${PEXELS_API_KEY}.
+# Caché de las respuestas de fotos: cuida el límite de peticiones del proveedor.
+proxy_cache_path /tmp/img-cache levels=1:2 keys_zone=imgapi:5m max_size=50m inactive=24h use_temp_path=off;
+
+server {
+  listen 8080;
+  server_name _;
+  server_tokens off;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  resolver 127.0.0.11 valid=30s ipv6=off;   # DNS interno de Docker (el proxy resuelve al primer uso, no al arrancar)
+
+  gzip on;
+  gzip_comp_level 5;
+  gzip_min_length 1024;
+  gzip_vary on;
+  gzip_types text/css application/javascript application/json image/svg+xml text/plain;
+
+  include /etc/nginx/snippets/security-headers.conf;
+
+  location = /healthz {
+    access_log off;
+    default_type text/plain;
+    return 200 "ok\n";
+  }
+
+  # Configuración en tiempo de ejecución (sin reconstruir la imagen)
+  location = /config.js {
+    default_type application/javascript;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "no-store" always;
+    return 200 "window.__CONFIG__ = { imageProvider: '${IMAGE_PROVIDER}' };\n";
+  }
+
+  # ── Proxy de fotos: agrega Authorization en el servidor; el navegador no ve la clave ──
+  location /api/images/unsplash/ {
+    set $ukey "${UNSPLASH_ACCESS_KEY}";
+    if ($ukey = "") { return 503 '{"error":"UNSPLASH_ACCESS_KEY no configurada"}'; }
+    set $unsplash https://api.unsplash.com;       # los set van ANTES de rewrite…break (break detiene los set siguientes)
+    rewrite ^/api/images/unsplash/(.*)$ /$1 break;
+    proxy_pass $unsplash;
+    proxy_ssl_server_name on;
+    proxy_set_header Host api.unsplash.com;
+    proxy_set_header Authorization "Client-ID $ukey";
+    proxy_set_header Accept-Version "v1";
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+    proxy_cache imgapi;
+    proxy_cache_valid 200 24h;
+    proxy_cache_key "unsplash:$request_uri";
+    proxy_ignore_headers Cache-Control Expires Set-Cookie;
+    proxy_read_timeout 8s;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header X-Cache-Status $upstream_cache_status always;
+  }
+
+  location /api/images/pexels/ {
+    set $pkey "${PEXELS_API_KEY}";
+    if ($pkey = "") { return 503 '{"error":"PEXELS_API_KEY no configurada"}'; }
+    set $pexels https://api.pexels.com;
+    rewrite ^/api/images/pexels/(.*)$ /$1 break;
+    proxy_pass $pexels;
+    proxy_ssl_server_name on;
+    proxy_set_header Host api.pexels.com;
+    proxy_set_header Authorization $pkey;
+    proxy_set_header Cookie "";
+    proxy_hide_header Set-Cookie;
+    proxy_cache imgapi;
+    proxy_cache_valid 200 24h;
+    proxy_cache_key "pexels:$request_uri";
+    proxy_ignore_headers Cache-Control Expires Set-Cookie;
+    proxy_read_timeout 8s;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header X-Cache-Status $upstream_cache_status always;
+  }
+
+  # ── Estáticos ──
+  location /assets/ {                        # archivos con hash en el nombre: caché de 1 año
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files $uri =404;
+  }
+  location /img/ {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "public, max-age=2592000" always;
+    try_files $uri =404;
+  }
+
+  # SPA: cualquier ruta del router devuelve index.html (sin caché para tomar siempre la última versión)
+  location / {
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "no-cache" always;
+    try_files $uri /index.html;
+  }
+}
